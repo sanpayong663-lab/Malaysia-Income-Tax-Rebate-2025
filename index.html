@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-MY">
+<head>
+    <meta charset="UTF-8">
+    <title>2025 马来西亚个人所得税：减免动态对比看板</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --bg: #f4f7f6; --relief-saved: #dcdde1; --rebate-bg: #fff3cd; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; padding: 20px; background: var(--bg); color: #333; }
+        .container { max-width: 1050px; margin: auto; background: white; padding: 30px; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+       
+        .header { background: var(--primary); color: white; padding: 25px; border-radius: 12px; margin-bottom: 25px; text-align: center; }
+        .header h1 { margin: 0 0 10px 0; font-size: 1.8rem; }
+        .header p { margin: 0; opacity: 0.9; font-size: 1rem; }
+
+        .input-section { background: #fff; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 2px solid #eee; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+        .income-input { font-size: 2rem; font-weight: 800; width: 280px; padding: 8px; border: 3px solid var(--accent); border-radius: 10px; text-align: right; color: var(--primary); }
+       
+        #toggle-btn { padding: 12px 24px; cursor: pointer; background: var(--accent); color: white; border: none; border-radius: 8px; font-weight: bold; transition: 0.3s; }
+        #toggle-btn.off { background: #95a5a6; }
+
+        /* 可视化图表 */
+        .chart-frame { border-left: 4px solid #333; border-bottom: 4px solid #333; display: flex; flex-direction: column-reverse; margin: 30px auto; background: #fff; width: 85%; }
+        .tier-row { width: 100%; position: relative; margin-bottom: 2px; display: flex; align-items: center; }
+        .tier-bg { width: 100%; height: 100%; background: #f8f9fa; position: relative; overflow: hidden; display: flex; align-items: center; }
+        .tax-before { height: 100%; position: absolute; left: 0; top: 0; background: var(--relief-saved); transition: width 0.5s; }
+        .tax-after { height: 100%; position: absolute; left: 0; top: 0; transition: width 0.5s; border-right: 2px solid rgba(0,0,0,0.1); }
+        .tier-text { position: absolute; width: 100%; text-align: center; z-index: 10; font-size: 11px; font-weight: bold; text-shadow: 0 0 5px white; white-space: nowrap; }
+        .tier-rate-tag { position: absolute; right: -85px; font-size: 11px; color: #7f8c8d; font-weight: 800; }
+
+        /* 统计栏 */
+        .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; background: var(--primary); color: white; padding: 20px; border-radius: 12px; margin-top: 25px; }
+        .stat-card { text-align: center; }
+        .stat-val { font-size: 1.4rem; font-weight: 800; color: #f1c40f; display: block; }
+        .stat-card.hidden { display: none; }
+
+        /* 回扣提示 */
+        .rebate-notice { background: var(--rebate-bg); border: 1px solid #ffeeba; padding: 15px; border-radius: 8px; margin: 20px 0; font-size: 0.95rem; display: none; line-height: 1.5; }
+
+        .relief-section { margin-top: 30px; border-top: 2px dashed #eee; padding-top: 20px; }
+        .relief-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+        .relief-card { padding: 15px; border: 1px solid #ddd; border-radius: 8px; background: #fff; transition: 0.2s; }
+        .relief-card:hover { border-color: var(--accent); background: #fcfdfe; }
+        .relief-card input[type="number"] { width: 90px; padding: 4px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; }
+        .relief-limit { font-size: 0.8rem; color: #7f8c8d; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>2025 马来西亚个人所得税：减免动态对比看板 (YA 2025)</h1>
+        <p>灰色区域 = 已省下的税 | 彩色区域 = 实际缴纳的税</p>
+    </div>
+
+    <div class="input-section">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <label><b>年实际收入 (Gross): RM</b></label>
+            <input type="number" id="income-num" class="income-input" value="85000" oninput="update()">
+        </div>
+        <button id="toggle-btn" onclick="toggleRelief()">开启减免计算 (ON)</button>
+    </div>
+
+    <div class="chart-frame" id="chart"></div>
+
+    <div id="rebate-msg" class="rebate-notice">
+        <strong>💡 税务回扣 (Tax Rebate):</strong>
+        由于您的可征税收入未超过 <b>RM 35,000</b>，政府额外提供了最高 <b>RM 400</b> 的直接税金减免。
+    </div>
+
+    <div class="summary-bar">
+        <div class="stat-card"><span>减免总额</span><span class="stat-val" id="relief-val">0</span></div>
+        <div class="stat-card"><span>可征税收入</span><span class="stat-val" id="chargeable-val">0</span></div>
+        <div class="stat-card" id="rebate-card"><span>RM400回扣</span><span class="stat-val" id="rebate-display" style="color:#2ecc71;">0</span></div>
+        <div class="stat-card"><span>实际应缴税金</span><span class="stat-val" id="total-tax">0.00</span></div>
+        <div class="stat-card"><span>有效税率</span><span class="stat-val" id="eff-rate">0.00%</span></div>
+    </div>
+
+    <div id="relief-container" class="relief-section">
+        <h3 style="margin-bottom: 15px; color: var(--primary);">税务减免项目 (Reliefs - YA 2025)</h3>
+        <div class="relief-grid" id="relief-list"></div>
+    </div>
+</div>
+
+<script>
+    const TIERS = [
+        { min: 0, max: 5000, rate: 0, color: '#2ecc71' },
+        { min: 5000, max: 20000, rate: 1, color: '#27ae60' },
+        { min: 20000, max: 35000, rate: 3, color: '#16a085' },
+        { min: 35000, max: 50000, rate: 6, color: '#f1c40f' },
+        { min: 50000, max: 70000, rate: 11, color: '#f39c12' },
+        { min: 70000, max: 100000, rate: 19, color: '#e67e22' },
+        { min: 100000, max: 400000, rate: 25, color: '#e74c3c' }
+    ];
+
+    // 基于 LHDN 2025 官方数据的减免项目
+    const RELIEFS = [
+        { id: 1, label: '个人及基本减免', limit: 9000, type: 'fixed', val: 9000, checked: true },
+        { id: 2, label: '父母医疗/特殊需求/护理', limit: 8000, type: 'input', val: 0, checked: false },
+        { id: 3, label: '基础支持设备 (残疾自/配/子/母)', limit: 6000, type: 'input', val: 0, checked: false },
+        { id: 4, label: '残疾个人', limit: 7000, type: 'fixed', val: 7000, checked: false },
+        { id: 5, label: '自我教育费 (含进修2k限额)', limit: 7000, type: 'input', val: 0, checked: false },
+        { id: 6, label: '医疗费 (严重疾病/生育/牙科等)', limit: 10000, type: 'input', val: 0, checked: false },
+        { id: 7, label: '体检/心理咨询/自检试剂', limit: 1000, type: 'input', val: 0, checked: false },
+        { id: 8, label: '智力障碍诊断及早期干预', limit: 6000, type: 'input', val: 0, checked: false },
+        { id: 9, label: '生活方式 (书籍/手机/网络等)', limit: 2500, type: 'input', val: 1500, checked: true },
+        { id: 10, label: '体育活动 (器材/会员/训练)', limit: 1000, type: 'input', val: 500, checked: false },
+        { id: 11, label: '哺乳设备 (2岁以下/2年1次)', limit: 1000, type: 'input', val: 0, checked: false },
+        { id: 12, label: '托儿所/幼儿园 (6岁以下)', limit: 3000, type: 'input', val: 0, checked: false },
+        { id: 13, label: 'SSPN 教育储蓄净存款', limit: 8000, type: 'input', val: 0, checked: false },
+        { id: 14, label: '配偶减免/赡养费', limit: 4000, type: 'input', val: 0, checked: false },
+        { id: 15, label: '残疾配偶', limit: 6000, type: 'fixed', val: 6000, checked: false },
+        { id: 16, label: '18岁以下未婚子女', limit: 2000, type: 'input', val: 2000, checked: true },
+        { id: 17, label: '18岁以上子女 (高教/大学)', limit: 8000, type: 'input', val: 0, checked: false },
+        { id: 18, label: '人寿保险 & EPF公积金', limit: 7000, type: 'input', val: 7000, checked: true },
+        { id: 19, label: '私人退休计划 (PRS)', limit: 3000, type: 'input', val: 0, checked: false },
+        { id: 20, label: '教育及医疗保险', limit: 4000, type: 'input', val: 0, checked: false },
+        { id: 21, label: '社会保险 (SOCSO)', limit: 350, type: 'input', val: 350, checked: true },
+        { id: 22, label: 'EV充电设施/厨余堆肥机', limit: 2500, type: 'input', val: 0, checked: false },
+        { id: 23, label: '首套房贷利息 (房价<50万)', limit: 7000, type: 'input', val: 0, checked: false }
+    ];
+
+    let reliefActive = true;
+
+    function renderReliefs() {
+        const grid = document.getElementById('relief-list');
+        grid.innerHTML = '';
+        RELIEFS.forEach(r => {
+            const card = document.createElement('div');
+            card.className = 'relief-card';
+            const isFixed = r.type === 'fixed';
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                    <div>
+                        <input type="checkbox" ${r.checked ? 'checked' : ''} onchange="toggleItem(${r.id})">
+                        <span style="font-weight:bold; font-size:0.9rem;">${r.label}</span>
+                    </div>
+                    <span class="relief-limit">限 RM ${r.limit}</span>
+                </div>
+                <div style="margin-left:22px;">
+                    ${isFixed ? `<span style="color:#27ae60; font-weight:bold;">RM ${r.limit}</span>` :
+                    `RM <input type="number" value="${r.val}" oninput="updateVal(${r.id}, this.value)">`}
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    function toggleRelief() {
+        reliefActive = !reliefActive;
+        const btn = document.getElementById('toggle-btn');
+        btn.innerText = reliefActive ? "开启减免计算 (ON)" : "关闭减免计算 (OFF)";
+        btn.className = reliefActive ? "" : "off";
+        document.getElementById('relief-container').style.display = reliefActive ? "block" : "none";
+        update();
+    }
+
+    function toggleItem(id) { 
+        const r = RELIEFS.find(x => x.id === id); 
+        r.checked = !r.checked; 
+        update(); 
+    }
+
+    function updateVal(id, v) { 
+        const r = RELIEFS.find(x => x.id === id); 
+        r.val = parseFloat(v) || 0; 
+        update(); 
+    }
+
+    function update() {
+        const income = parseFloat(document.getElementById('income-num').value) || 0;
+        let totalRelief = 0;
+        if (reliefActive) {
+            RELIEFS.forEach(r => { 
+                if (r.checked) {
+                    totalRelief += (r.type === 'fixed' ? r.limit : Math.min(r.val, r.limit));
+                }
+            });
+        }
+
+        const chargeable = Math.max(0, income - totalRelief);
+        const hasRebate = (reliefActive && chargeable <= 35000);
+       
+        document.getElementById('rebate-msg').style.display = hasRebate ? 'block' : 'none';
+        const rebateCard = document.getElementById('rebate-card');
+        if (hasRebate) {
+            rebateCard.classList.remove('hidden');
+            document.getElementById('rebate-display').innerText = 'RM 400';
+        } else {
+            rebateCard.classList.add('hidden');
+        }
+
+        document.getElementById('relief-val').innerText = 'RM ' + totalRelief.toLocaleString();
+        document.getElementById('chargeable-val').innerText = 'RM ' + chargeable.toLocaleString();
+
+        const chart = document.getElementById('chart');
+        chart.innerHTML = '';
+        const baseH = 28;
+        const hFactor = baseH / 5000;
+        let rawTaxSum = 0;
+
+        TIERS.forEach(t => {
+            const actualInTier = Math.max(0, (t.max === Infinity ? income - t.min : Math.min(income, t.max) - t.min));
+            const chargeableInTier = Math.max(0, (t.max === Infinity ? chargeable - t.min : Math.min(chargeable, t.max) - t.min));
+
+            if (actualInTier > 0) {
+                let tierTax = chargeableInTier * (t.rate / 100);
+                rawTaxSum += tierTax;
+
+                const row = document.createElement('div');
+                row.className = 'tier-row';
+                row.style.height = Math.max(baseH, actualInTier * hFactor) + 'px';
+               
+                const colorWidth = (chargeableInTier / actualInTier) * 100;
+
+                row.innerHTML = `
+                    <div class="tier-bg">
+                        <div class="tax-before" style="width: 100%;"></div>
+                        <div class="tax-after" style="width: ${colorWidth}%; background-color: ${t.color};"></div>
+                        <div class="tier-text">
+                            税: RM ${Math.round(tierTax).toLocaleString()} / 收入分段: RM ${Math.round(actualInTier).toLocaleString()}
+                        </div>
+                    </div>
+                    <div class="tier-rate-tag">${t.rate}% 阶梯</div>
+                `;
+                chart.appendChild(row);
+            }
+        });
+
+        let finalTax = rawTaxSum;
+        if (hasRebate) finalTax = Math.max(0, rawTaxSum - 400);
+
+        const effectiveRate = income > 0 ? (finalTax / income) * 100 : 0;
+
+        document.getElementById('total-tax').innerText = 'RM ' + finalTax.toLocaleString(undefined, {minimumFractionDigits: 2});
+        document.getElementById('eff-rate').innerText = effectiveRate.toFixed(2) + '%';
+       
+        renderReliefs();
+    }
+
+    // 初始化加载
+    update();
+</script>
+</body>
+</html>
